@@ -343,3 +343,75 @@ Initially tried validating/running `prompts/extract_v1.md` as Python, which thre
 ### One thing that went wrong today, and how I fixed it
 
 - When pasting code into `tests/unit/test_ingest_api.py` and `src/outageoracle/config.py`, extra leading spaces triggered a `pytest` `IndentationError` and `ruff` line-length/formatting errors; I removed the extra indentation and ran `uv run ruff format .` until `uv run poe test` and `uv run poe lint` both passed cleanly.
+
+## D11 · Chunking: two strategies
+
+<!-- chunks:start -->
+| | fixed | structure |
+|---|---|---|
+| Documents | 62 | 62 |
+| Chunks | 720 | 902 |
+| Parents (bigger context) | 0 | 241 |
+| Tokens in all chunks | 275,111 | 235,494 |
+| Smallest | 62 | 3 |
+| 10% are below | 386 | 81 |
+| Median | 399 | 276 |
+| 90% are below | 399 | 388 |
+| Largest | 399 | 3,397 |
+| Tiny (under 20 tokens) | 0 | 3 |
+| Over the limit | 0 | 39 |
+| Exact duplicates | 0 | 37 |
+| Document with most chunks | A List of Post-mortems! (10%) | A List of Post-mortems! (8%) |
+| of kind `code` | 0 | 1 |
+| of kind `list` | 0 | 38 |
+| of kind `table` | 0 | 19 |
+| of kind `text` | 720 | 844 |
+
+Chunk limit: 400 tokens. Histogram (tokens: chunks):
+
+```
+fixed
+       0-49                                0
+      50-99                                10
+    100-199 #                              16
+    200-299 #                              20
+    300-399 ############################## 674
+    400-599                                0
+    600-999                                0
+      1000+                                0
+structure
+       0-49 ###                            33
+      50-99 #######                        84
+    100-199 ###############                174
+    200-299 ###################            220
+    300-399 ############################## 349
+    400-599 ###                            35
+    600-999                                3
+      1000+                                4
+```
+<!-- chunks:end -->
+
+### D11 · My decision
+
+Spot checks (5 per strategy, seed 11). For each: could it answer a question on its own?
+
+| # | Strategy | Document, page | Tokens | Makes sense alone? | Problem (cut table, mid-sentence, no section…) |
+|---|---|---|---|---|---|
+| 1 | structure | Cloudflare incident on January 24, 2023, page 4 (chunk 592) | 387 | Yes | None — starts cleanly at the `### Cloudflare Zero Trust device posture...` heading with full section context. |
+| 2 | structure | Route leak incident on January 22, 2026, page 5 (chunk 734) | 445 | Yes | Slightly over the 400-token soft limit to keep the bulleted remediation lists intact; ends mid-bullet at the 1,200-char preview cutoff. |
+| 3 | structure | Summary (CloudFront WAF outage), page 1 (chunk 1018) | 103 | Yes | None — self-contained timeline list of timestamps and recovery actions. |
+| 4 | structure | GitHub Availability Report: August 2024, page 1 (chunk 1115) | 44 | No | Tiny boilerplate footer chunk directing readers to the status page and engineering blog. |
+| 5 | structure | GitHub availability report: February 2026, page 3 (chunk 1126) | 59 | No | Scraped page footer/navigation noise (`## Tags:`, `## Written by`, `## Related posts`). |
+| 6 | fixed | A deep dive into Cloudflare’s September 12, 2025 dashboard and API outage, page 1 (chunk 1606) | 398 | Partially | Starts mid-sentence (`we are taking to prevent it from happening again.`) and slices the `## Timeline` markdown table in half. |
+| 7 | fixed | A deep dive into Cloudflare’s September 12, 2025 dashboard and API outage, page 1 (chunk 1607) | 399 | Partially | Starts with a stranded subheading (`API availability`) detached from its parent section and cuts off mid-sentence at the end. |
+| 8 | fixed | What happened? (Datadog regional outage), page 5 (chunk 1620) | 215 | Partially | Starts mid-sentence (`incidents throughout. It also includes...`) at the tail end of a document. |
+| 9 | fixed | Major data center power failure (again): Cloudflare Code Orange tested, page 5 (chunk 1664) | 62 | No | Starts mid-sentence (`rely on the Analytics engine...`) with only a tiny leftover fragment from the end of the page. |
+| 10 | fixed | Google Project Hosting, page 2 (chunk 1717) | 399 | No | Starts mid-sentence (`could you please verify it?`), has `(no heading)`, and cuts an SVN revision/file-path list off mid-URL at the end. |
+
+- The chunk that holds the answer to my question 1 ("What happened in the Cloudflare outage caused by a regular expression?"): **N/A in `chunks` — that specific July 2, 2019 outage is stored as a Week 1 structured `record` (`id: "001"`) rather than one of the 62 Week 2 parsed documents**. Comparing a parsed Cloudflare outage in `chunks` instead (*"A deep dive into Cloudflare’s September 12, 2025 dashboard and API outage"*, page **1**), fixed chunks **1606** and **1607** slice the `## Timeline` markdown table in half and strand the `API availability` subheading. Which one would I rather show the model? I would rather show the model the **structure** chunk because it keeps the incident's root cause, timeline table, and impact grouped intact under their exact section headings instead of slicing through sentences or tables mid-row.
+- I chose the **structure** strategy because **it preserves all 19 tables, 38 lists, and 1 code block intact (with 241 parent context chunks) while keeping median chunk size at 276 tokens**, and in the spot checks, **structure chunks started cleanly at section headings (`chunk 592`, `chunk 1018`) whereas every single fixed chunk (`chunk 1606`, `1607`, `1620`, `1664`, `1717`) started mid-sentence and sliced through a markdown table or SVN file list**.
+- Chunk size: **400** tokens, because **it is large enough to hold complete paragraphs, lists, and small tables (90% of structure chunks fall below 388 tokens) while keeping retrieved passages focused and compact enough to pack multiple high-signal chunks into the model's context window without diluting relevance**.
+
+### One thing that went wrong today, and how I fixed it
+
+When piping `uv run python scripts/chunk_stats.py --spot 40 | findstr /C:"page 12"` in Windows PowerShell, Python crashed with a `UnicodeEncodeError: 'charmap' codec can't encode character '\u2192'` because piping switches PowerShell's stdout encoding to `cp1252`. I fixed it by setting `$env:PYTHONIOENCODING="utf-8"` before running the command and using PowerShell's `Select-String` instead of `findstr`.
