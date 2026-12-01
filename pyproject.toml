@@ -12,6 +12,7 @@ dependencies = [
     "arq>=0.28.0",
     "asyncpg>=0.32.0",
     "fastapi>=0.163.1",
+    "fastembed>=0.9.1",
     "httpx>=0.28.1",
     "protego>=0.7.0",
     "pydantic-settings>=2.16.3",
@@ -35,6 +36,9 @@ dev = [
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.5",
+]
+local = [
+    "fastembed>=0.9.1",
 ]
 
 

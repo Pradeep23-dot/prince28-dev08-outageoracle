@@ -415,3 +415,41 @@ Spot checks (5 per strategy, seed 11). For each: could it answer a question on i
 ### One thing that went wrong today, and how I fixed it
 
 When piping `uv run python scripts/chunk_stats.py --spot 40 | findstr /C:"page 12"` in Windows PowerShell, Python crashed with a `UnicodeEncodeError: 'charmap' codec can't encode character '\u2192'` because piping switches PowerShell's stdout encoding to `cp1252`. I fixed it by setting `$env:PYTHONIOENCODING="utf-8"` before running the command and using PowerShell's `Select-String` instead of `findstr`.
+
+## D12 · Embedding models compared
+
+<!-- embeddings:start -->
+| Model @ size | Hit@5 | MRR | Vectors | MB | ms per question | Best score: answerable (median) | unanswerable (max) |
+|---|---|---|---|---|---|---|---|
+| gemini-embedding-2 @ 768 | 89% | 0.89 | 914 | 2.8 | 171 | 0.80 | 0.74 |
+| local:BAAI/bge-small-en-v1.5 @ 384 | 100% | 0.81 | 914 | 1.4 | 4 | 0.81 | 0.72 |
+
+Rank of the first right chunk for every question (- = not in the top 20):
+
+| # | Question | gemini-embedding-2 @ 768 | local:BAAI/bge-small-en-v1.5 @ 384 |
+|---|---|---|---|
+| 1 | What happened in the Cloudflare outage caused by a regular expression? | 1 | 1 |
+| 2 | Which post-mortems were caused by expired TLS certificates? | 1 | 2 |
+| 3 | What does the SRE book say about blameless post-mortems? | 1 | 1 |
+| 4 | We are a 20-engineer payments startup. Which 5 failure patterns from p | 1 | 4 |
+| 5 | Compare outages caused by configuration pushes with outages caused by  | - | 1 |
+| 6 | How do you prevent cascading failures in distributed systems when serv | 1 | 2 |
+| 7 | What are the best practices for managing active incidents and assignin | 1 | 1 |
+| 8 | What are the four golden signals for monitoring distributed systems? | 1 | 1 |
+| 9 | How should engineers approach effective troubleshooting during a produ | 1 | 1 |
+<!-- embeddings:end -->
+### D12 · Embeddings
+
+```text
+embedded=833 tokens=219,406 requests=53 seconds=529 new_vectors_mb=2.6
+embedded=0 tokens=0 requests=0 seconds=2 new_vectors_mb=0.0
+```
+
+- First full run: 865 chunk texts, 53 requests, 8.8 min. Second run: embedded=0 requests=0 (the cache hit)
+- I chose local:BAAI/bge-small-en-v1.5 at 384 numbers because it achieved the highest Hit@5 on my evaluation set, cuts vector storage in half (1.4 MB vs. 2.8 MB), runs in 4 ms per query, and avoids Gemini API rate-limit quotas (hit@5 100% against 89%).
+- A question both models got wrong: "None — local:BAAI/bge-small-en-v1.5 hit all 9 answerable questions in top-5, though on 'Compare outages caused by configuration pushes with outages caused by capacity problems.' gemini-embedding-2 missed the top-5 (rank -) while BAAI/bge-small-en-v1.5 ranked #1." Why (the chunk, the question, or the model?): The question combines two distinct concepts ("configuration pushes" and "capacity problems") across separate documents, which diluted gemini-embedding-2's single-vector representation compared to bge-small-en-v1.5.
+- Best score of my unanswerable question 6: 0.722 . Lowest best score of an answerable one: 0.773
+
+### One thing that went wrong today, and how I fixed it
+
+When running `compare_embeddings.py` across multiple Gemini models and dimensions (`gemini-embedding-001@256`), I hit an `HTTP 429` daily free-tier quota error. Because the embedding cache persists completed batches incrementally, no progress was lost—I installed the local CPU model (`fastembed` with `local:BAAI/bge-small-en-v1.5`) to complete the evaluation without hitting API rate limits.
