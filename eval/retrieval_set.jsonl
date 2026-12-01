@@ -1,0 +1,10 @@
+{"q": "What happened in the Cloudflare outage caused by a regular expression?", "expect": [{"doc": "Cloudflare"}]}
+{"q": "Which post-mortems were caused by expired TLS certificates?", "expect": [{"doc": "A List of Post-mortems!"}]}
+{"q": "What does the SRE book say about blameless post-mortems?", "expect": [{"doc": "Postmortem Culture"}]}
+{"q": "We are a 20-engineer payments startup. Which 5 failure patterns from public post-mortems should we prepare for first, and what did the companies change afterwards?", "expect": [{"doc": "A List of Post-mortems!"}]}
+{"q": "Compare outages caused by configuration pushes with outages caused by capacity problems.", "expect": [{"doc": "Handling Overload"}, {"doc": "Addressing Cascading Failures"}, {"doc": "Cloudflare"}]}
+{"q": "Why did our payment API fail last night?", "expect": []}
+{"q": "How do you prevent cascading failures in distributed systems when servers hit resource exhaustion?", "expect": [{"doc": "Addressing Cascading Failures"}]}
+{"q": "What are the best practices for managing active incidents and assigning incident response roles?", "expect": [{"doc": "Managing Incidents"}]}
+{"q": "What are the four golden signals for monitoring distributed systems?", "expect": [{"doc": "Monitoring Distributed Systems"}]}
+{"q": "How should engineers approach effective troubleshooting during a production outage?", "expect": [{"doc": "Effective Troubleshooting"}]}
